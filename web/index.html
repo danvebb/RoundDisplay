@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RoundDisplay">
+  <title>RoundDisplay</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot" id="conn"></span>RoundDisplay</div>
+    <div class="now" id="now">Connecting…</div>
+  </header>
+
+  <main>
+    <!-- CLOCKS -->
+    <section id="tab-clocks" class="tab">
+      <h2>Clock faces</h2>
+      <div class="grid" id="faces"></div>
+    </section>
+
+    <!-- ANIMATIONS -->
+    <section id="tab-anims" class="tab" hidden>
+      <h2>Animations</h2>
+      <div class="grid" id="anims"></div>
+    </section>
+
+    <!-- GIFS -->
+    <section id="tab-gifs" class="tab" hidden>
+      <h2>GIF library</h2>
+      <div class="storage"><div class="bar"><i id="storeBar"></i></div><span id="storeTxt"></span></div>
+      <div class="row">
+        <button id="shuffleBtn" class="btn">🔀 Shuffle all</button>
+        <label class="inline">every
+          <select id="shuffleSec">
+            <option value="10">10 s</option><option value="20">20 s</option>
+            <option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option>
+          </select>
+        </label>
+      </div>
+      <ul class="list" id="gifList"></ul>
+
+      <h2>Add a GIF</h2>
+      <div class="seg" id="fitSeg">
+        <button data-fit="cover" class="on">Fill circle</button>
+        <button data-fit="contain">Show whole GIF</button>
+      </div>
+      <label class="btn wide file">📱 Upload from phone
+        <input type="file" id="fileIn" accept="image/gif,image/png,image/jpeg,image/webp" hidden>
+      </label>
+      <div class="job" id="job" hidden><div class="spinner"></div><span id="jobTxt"></span></div>
+
+      <h2>Search GIPHY</h2>
+      <div id="giphyNoKey" class="note" hidden>
+        Add a free GIPHY API key in <a href="#" data-goto="settings">Settings</a> to search memes.
+      </div>
+      <form id="giphyForm" class="row">
+        <input id="giphyQ" type="search" placeholder="e.g. hole in one" autocomplete="off">
+        <button class="btn">Search</button>
+      </form>
+      <div class="chips" id="chips"></div>
+      <div class="gifgrid" id="giphyResults"></div>
+      <div class="attr" id="giphyAttr" hidden>Powered by GIPHY</div>
+    </section>
+
+    <!-- STATUS -->
+    <section id="tab-status" class="tab" hidden>
+      <h2>Work status</h2>
+      <div class="statusgrid" id="statusBtns">
+        <button data-s="available"><i style="background:#28be5a"></i>Available</button>
+        <button data-s="busy"><i style="background:#dc2d2d"></i>Busy</button>
+        <button data-s="dnd"><i class="dnd" style="background:#dc2d2d"></i>Do not disturb</button>
+        <button data-s="away"><i style="background:#f5aa1e"></i>Away</button>
+      </div>
+      <label class="field">Message (optional)
+        <input id="statusMsg" maxlength="40" placeholder="e.g. In a meeting until 3pm">
+      </label>
+      <div class="presets" id="presets"></div>
+      <button class="btn wide ghost" id="statusClear">Clear status — back to what was showing</button>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="tab-settings" class="tab" hidden>
+      <h2>Settings</h2>
+      <label class="field">Time zone
+        <select id="tz">
+          <option value="GMT0BST,M3.5.0/1,M10.5.0">UK / Ireland</option>
+          <option value="CET-1CEST,M3.5.0,M10.5.0/3">Central Europe</option>
+          <option value="EET-2EEST,M3.5.0/3,M10.5.0/4">Eastern Europe</option>
+          <option value="EST5EDT,M3.2.0,M11.1.0">US Eastern</option>
+          <option value="CST6CDT,M3.2.0,M11.1.0">US Central</option>
+          <option value="MST7MDT,M3.2.0,M11.1.0">US Mountain</option>
+          <option value="PST8PDT,M3.2.0,M11.1.0">US Pacific</option>
+          <option value="&lt;+04&gt;-4">UAE</option>
+          <option value="IST-5:30">India</option>
+          <option value="JST-9">Japan</option>
+          <option value="AEST-10AEDT,M10.1.0,M4.1.0/3">Sydney</option>
+        </select>
+      </label>
+      <label class="toggle"><input type="checkbox" id="h24"> 24-hour clock</label>
+      <label class="field">Screen rotation
+        <select id="rotation">
+          <option value="0">0°</option><option value="1">90°</option>
+          <option value="2">180°</option><option value="3">270°</option>
+        </select>
+      </label>
+
+      <h2>GIPHY</h2>
+      <label class="field">API key
+        <input id="giphyKey" placeholder="Paste your free key" autocomplete="off">
+      </label>
+      <p class="small">Get one free at <a href="https://developers.giphy.com/dashboard/" target="_blank" rel="noopener">developers.giphy.com</a> (Create an API Key → API). Free keys allow about 100 searches an hour.</p>
+      <label class="field">Content rating
+        <select id="rating">
+          <option value="g">G</option><option value="pg">PG</option>
+          <option value="pg-13">PG-13</option><option value="r">R</option>
+        </select>
+      </label>
+      <button class="btn wide" id="saveSettings">Save settings</button>
+
+      <h2>Updates</h2>
+      <div class="note" id="updBox">
+        <div><b id="updVer"></b></div>
+        <div class="small" id="updStatus"></div>
+        <div class="small" id="updNotes"></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="updCheck">Check now</button>
+        <button class="btn on" id="updInstall" hidden>Install update</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="autoUpdate"> Install updates automatically (overnight)</label>
+
+      <h2>Device</h2>
+      <dl class="info" id="info"></dl>
+      <button class="btn wide danger" id="wifiReset">Forget Wi-Fi &amp; restart setup</button>
+    </section>
+  </main>
+
+  <nav>
+    <button data-tab="clocks" class="on"><span>🕒</span>Clocks</button>
+    <button data-tab="anims"><span>✨</span>Animations</button>
+    <button data-tab="gifs"><span>🎞️</span>GIFs</button>
+    <button data-tab="status"><span>🟢</span>Status</button>
+    <button data-tab="settings"><span>⚙️</span>Settings</button>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
