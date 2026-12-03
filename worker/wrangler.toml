@@ -1,0 +1,9 @@
+# Only needed if you deploy with the command line (npx wrangler deploy).
+# Deploying through the Cloudflare dashboard works too - see README.
+name = "rounddisplay-library"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "GIFS"
+id = "PASTE_YOUR_KV_NAMESPACE_ID_HERE"

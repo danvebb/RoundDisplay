@@ -138,15 +138,24 @@ void drawRinkBase() {
   spr.drawArc(CX, CY, 111, 108, 0, 360, rgb(245, 200, 40), ice, false);            // kick plate
 }
 
+// A hockey stick as a clock hand: taped knob at the centre, curved blade at the tip
 static void stick(float ang, float len, float w, uint16_t shaft, uint16_t blade) {
-  float tx, ty, bx, by;
-  polar(len, ang, tx, ty);
-  polar(17, ang + 100, bx, by, tx, ty);
-  spr.drawWedgeLine(CX, CY, tx, ty, w, w * 0.8f, shaft);
-  spr.drawWideLine(tx, ty, bx, by, w + 2, blade);
-  float wx, wy;  // white tape near the blade
-  polar(len - 7, ang, wx, wy);
-  spr.drawWideLine(wx, wy, tx, ty, w + 1, WHITE);
+  float rad = ang * DEG_TO_RAD;
+  float ux = sinf(rad), uy = -cosf(rad), vx = cosf(rad), vy = sinf(rad);
+  float tx = CX + ux * len, ty = CY + uy * len;
+  const uint16_t shade = rgb(170, 185, 205);
+  spr.drawWideLine(CX + 2, CY + 2, tx + 2, ty + 2, w, shade);              // shadow
+  spr.drawWideLine(CX, CY, tx, ty, w, shaft);
+  spr.drawWideLine(CX, CY, CX + ux * 9, CY + uy * 9, w + 1.5f, rgb(20, 20, 20));  // knob tape
+  // curved blade: three short segments bending towards the toe
+  float p0x = tx + ux * 2, p0y = ty + uy * 2;
+  float p1x = tx + ux * 4 + vx * 7, p1y = ty + uy * 4 + vy * 7;
+  float p2x = tx + ux * 3 + vx * 13, p2y = ty + uy * 3 + vy * 13;
+  float p3x = tx + ux * 0 + vx * 17, p3y = ty + uy * 0 + vy * 17;
+  spr.drawWideLine(p0x, p0y, p1x, p1y, w + 2, blade);
+  spr.drawWideLine(p1x, p1y, p2x, p2y, w + 2, blade);
+  spr.drawWideLine(p2x, p2y, p3x, p3y, w + 1, blade);
+  spr.drawWideLine(tx - ux * 8, ty - uy * 8, tx - ux * 2, ty - uy * 2, w + 1, WHITE);  // white tape
 }
 
 static void puck(float x, float y) {
@@ -181,8 +190,14 @@ static void faceHockeyRink(const ClockTime &c) {
   stick(ha, 50, 5, rgb(120, 78, 40), rgb(25, 25, 25));
   stick(ma, 76, 4, rgb(30, 30, 34), rgb(30, 30, 34));
 
-  float x, y;
-  polar(88, (c.s + c.sf) * 6, x, y);
+  float x, y, sa = (c.s + c.sf) * 6;
+  for (int k = -1; k <= 1; k++) {                       // speed lines behind the puck
+    float x1, y1, x2, y2;
+    polar(88 + k * 4, sa - 7, x1, y1);
+    polar(88 + k * 4, sa - 14 + (k == 0 ? -2 : 0), x2, y2);
+    spr.drawWideLine(x1, y1, x2, y2, 1.5f, rgb(141, 150, 168));
+  }
+  polar(88, sa, x, y);
   puck(x, y);
   spr.fillSmoothCircle(CX, CY, 6, rgb(205, 35, 45));
 }
@@ -232,7 +247,10 @@ static void faceHockeyBoard(const ClockTime &c, bool h24) {
   spr.drawString(d, CX, 178, 2);
 }
 
+bool drawFace2(const String &id, const ClockTime &ct, bool h24);  // faces2.cpp
+
 void drawFace(const String &id, const ClockTime &ct, bool h24) {
+  if (drawFace2(id, ct, h24)) return;
   if (id == "golf_tee") faceGolfTee(ct, h24);
   else if (id == "hockey_rink") faceHockeyRink(ct);
   else if (id == "hockey_board") faceHockeyBoard(ct, h24);

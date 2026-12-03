@@ -80,35 +80,51 @@ static void gDraw(GIFDRAW *d) {
 }
 
 // ---- helpers --------------------------------------------------------------
-static std::vector<String> listGifs() {
-  std::vector<String> v;
-  File dir = LittleFS.open(GIF_DIR);
-  if (!dir || !dir.isDirectory()) return v;
+// GIF ids: "name.gif" = uploaded to this display (/gifs), "c/name.gif" = cached
+// copy from the online library (/cache)
+static void addDir(std::vector<String> &v, const char *dirPath, const char *prefix) {
+  File dir = LittleFS.open(dirPath);
+  if (!dir || !dir.isDirectory()) return;
   for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
     String n = f.name();
     int slash = n.lastIndexOf('/');
     if (slash >= 0) n = n.substring(slash + 1);
-    if (!f.isDirectory() && n.endsWith(".gif")) v.push_back(n);
+    if (!f.isDirectory() && n.endsWith(".gif")) v.push_back(String(prefix) + n);
     f.close();
   }
+}
+
+static std::vector<String> listGifs() {
+  std::vector<String> v;
+  addDir(v, GIF_DIR, "");
+  addDir(v, CACHE_DIR, "c/");
   std::sort(v.begin(), v.end());
   return v;
 }
 
+String gifPath(const String &id) {
+  if (id.startsWith("c/")) return String(CACHE_DIR) + "/" + id.substring(2);
+  return String(GIF_DIR) + "/" + id;
+}
+
+static String waitingFor;  // cloud GIF being downloaded before it can play
+
+static void setCurrent(const String &id) { stateLock(); current = id; stateUnlock(); }
+
 static void closeGif() {
   if (opened) { gif.close(); opened = false; }
-  current = "";
+  setCurrent("");
 }
 
 static bool openGif(const String &name) {
   closeGif();
-  String path = String(GIF_DIR) + "/" + name;
+  String path = gifPath(name);
   if (!gif.open(path.c_str(), gOpen, gClose, gRead, gSeek, gDraw)) {
     Serial.printf("GIF open failed: %s (err %d)\n", path.c_str(), gif.getLastError());
     return false;
   }
   opened = true;
-  current = name;
+  setCurrent(name);
   offX = (SCR - gif.getCanvasWidth()) / 2;
   offY = (SCR - gif.getCanvasHeight()) / 2;
   tft.fillScreen(TFT_BLACK);
@@ -127,6 +143,7 @@ static bool openNextShuffle() {
   shuffleIdx = (shuffleIdx + 1) % v.size();
   if (v.size() > 2) shuffleIdx = (shuffleIdx + random(0, v.size() - 1)) % v.size();
   if (v.size() > 1 && v[shuffleIdx] == current) shuffleIdx = (shuffleIdx + 1) % v.size();
+  if (current.startsWith("c/")) libRotate();  // finished a library GIF: fetch a fresh one
   return openGif(v[shuffleIdx]);
 }
 
@@ -136,7 +153,16 @@ void gifInit() { gif.begin(BIG_ENDIAN_PIXELS); }
 void gifStart(const String &name, uint16_t shuffleSec) {
   shuffleSecs = shuffleSec < 5 ? 5 : shuffleSec;
   shuffleMode = name.length() == 0;
+  waitingFor = "";
   if (shuffleMode) { openNextShuffle(); return; }
+  if (name.startsWith("c/") && !libIsCached(name.substring(2))) {
+    // Not downloaded yet: ask the library task for it and wait
+    closeGif();
+    waitingFor = name;
+    libWant(name.substring(2));
+    drawMessage("Downloading", "from your library...");
+    return;
+  }
   if (!openGif(name)) {  // file vanished: fall back to shuffling
     shuffleMode = true;
     openNextShuffle();
@@ -145,9 +171,26 @@ void gifStart(const String &name, uint16_t shuffleSec) {
 
 void gifStop() { closeGif(); }
 
-bool gifIsPlaying(const String &name) { return opened && current == name; }
+bool gifIsPlaying(const String &name) {
+  stateLock();
+  bool r = opened && current == name;
+  stateUnlock();
+  return r;
+}
 
 void gifTick() {
+  if (!opened && waitingFor.length()) {
+    static uint32_t lastWait = 0;
+    if (millis() - lastWait > 500) {
+      lastWait = millis();
+      if (libIsCached(waitingFor.substring(2))) { String n = waitingFor; waitingFor = ""; openGif(n); }
+      else if (libBlocked()) {
+        static uint32_t shown = 0;
+        if (millis() - shown > 20000) { shown = millis(); drawMessage("No room", "Free up space in the app:", "GIFs > Saved on this display"); }
+      }
+    }
+    return;
+  }
   if (!opened) {
     // Library was empty: check again every few seconds in case something was uploaded
     static uint32_t lastCheck = 0;

@@ -17,8 +17,43 @@
   </header>
 
   <main>
+    <!-- HOME -->
+    <section id="tab-home" class="tab">
+      <div class="nowcard">
+        <div class="nowart" id="homeArt"></div>
+        <div>
+          <small>On the display now</small>
+          <b id="homeNow"></b>
+        </div>
+      </div>
+      <h2>Quick switch</h2>
+      <div class="tiles" id="homeTiles">
+        <button data-go="clock"><span class="ico">🕒</span><b>Clock</b><small id="hClock"></small></button>
+        <button data-go="anim"><span class="ico">✨</span><b>Animation</b><small id="hAnim"></small></button>
+        <button data-go="gif"><span class="ico">🎞️</span><b>GIFs</b><small id="hGif"></small></button>
+        <button data-go="status"><span class="ico" id="hStatusDot">🟢</span><b>Status</b><small id="hStatus"></small></button>
+      </div>
+      <p class="small">Tap to switch. To change which face, animation, GIF or status each button uses, pick it in its own tab below.</p>
+
+      <h2>Cycle</h2>
+      <div class="note cycle">
+        <label class="toggle"><input type="checkbox" id="cycOn"> Take turns automatically</label>
+        <p class="small" id="cycNow"></p>
+        <ol class="steps" id="cycSteps"></ol>
+        <div class="row">
+          <button class="btn" id="cycAdd">+ Add step</button>
+          <button class="btn on" id="cycSave" style="flex:1">Save cycle</button>
+        </div>
+        <p class="small">Plays each step for its minutes, then the next, and starts again. “Chosen” uses whatever is picked in that tab. A Busy, Do not disturb or Away status pauses the cycle; picking a clock, animation or GIF yourself stops it.</p>
+      </div>
+      <div class="row">
+        <button class="btn" id="tourBtn" style="flex:1">▶ Play the tour</button>
+        <a class="btn" id="guideLink" style="flex:1;text-decoration:none" target="_blank" rel="noopener" hidden>📖 Full guide</a>
+      </div>
+    </section>
+
     <!-- CLOCKS -->
-    <section id="tab-clocks" class="tab">
+    <section id="tab-clocks" class="tab" hidden>
       <h2>Clock faces</h2>
       <div class="grid" id="faces"></div>
     </section>
@@ -31,8 +66,7 @@
 
     <!-- GIFS -->
     <section id="tab-gifs" class="tab" hidden>
-      <h2>GIF library</h2>
-      <div class="storage"><div class="bar"><i id="storeBar"></i></div><span id="storeTxt"></span></div>
+      <h2>GIFs</h2>
       <div class="row">
         <button id="shuffleBtn" class="btn">🔀 Shuffle all</button>
         <label class="inline">every
@@ -42,9 +76,18 @@
           </select>
         </label>
       </div>
+      <div id="libSection" hidden>
+        <h2>Your online library</h2>
+        <p class="small" id="libStatus"></p>
+        <ul class="list" id="libList"></ul>
+      </div>
+
+      <h2 id="localHead">Saved on this display</h2>
+      <div class="storage"><div class="bar"><i id="storeBar"></i></div><span id="storeTxt"></span></div>
       <ul class="list" id="gifList"></ul>
 
       <h2>Add a GIF</h2>
+      <p class="small" id="addWhere"></p>
       <div class="seg" id="fitSeg">
         <button data-fit="cover" class="on">Fill circle</button>
         <button data-fit="contain">Show whole GIF</button>
@@ -81,6 +124,36 @@
       </label>
       <div class="presets" id="presets"></div>
       <button class="btn wide ghost" id="statusClear">Clear status — back to what was showing</button>
+
+      <h2>Busy for a while</h2>
+      <p class="small">Shows the status above (Busy if none is picked) with your message, then goes back by itself.</p>
+      <div class="presets" id="quickFor">
+        <button data-min="30">30 min</button><button data-min="60">1 hour</button>
+        <button data-min="120">2 hours</button><button data-min="rest">Rest of the day</button>
+      </div>
+
+      <h2>Schedule</h2>
+      <ul class="list" id="schedList"></ul>
+      <div class="note">
+        <div class="row">
+          <select id="schSt" style="flex:1">
+            <option value="busy">Busy</option><option value="dnd">Do not disturb</option>
+            <option value="away">Away</option><option value="available">Available</option>
+          </select>
+        </div>
+        <input id="schMsg" maxlength="40" placeholder="Message, e.g. Team meeting">
+        <div class="row">
+          <label class="inline">From <input type="time" id="schFrom" value="10:00"></label>
+          <label class="inline">to <input type="time" id="schTo" value="11:00"></label>
+        </div>
+        <div class="days" id="schDays">
+          <button data-d="1" class="on">M</button><button data-d="2" class="on">T</button><button data-d="3" class="on">W</button>
+          <button data-d="4" class="on">T</button><button data-d="5" class="on">F</button><button data-d="6">S</button><button data-d="0">S</button>
+          <button data-d="today" class="once">Just today</button>
+        </div>
+        <button class="btn wide on" id="schAdd">Add to schedule</button>
+      </div>
+      <p class="small">The display switches to the status at the start time and back at the end, showing “until …” under the clock. Changing your status by hand during a slot keeps your change.</p>
     </section>
 
     <!-- SETTINGS -->
@@ -134,15 +207,26 @@
       </div>
       <label class="toggle"><input type="checkbox" id="autoUpdate"> Install updates automatically (overnight)</label>
 
+      <h2>Online GIF library</h2>
+      <label class="field">Library address (your Cloudflare Worker)
+        <input id="libUrl" placeholder="https://rounddisplay-library.you.workers.dev" autocomplete="off" inputmode="url">
+      </label>
+      <p class="small" id="libInfo"></p>
+      <button class="btn wide" id="saveLib">Save library address</button>
+
       <h2>Device</h2>
       <dl class="info" id="info"></dl>
+      <h2>Giving it as a gift?</h2>
+      <p class="small">Do this last, just before wrapping it. The display forgets your Wi-Fi, so the new owner gets the setup screen and the welcome tour when they plug it in. Faces, settings, GIFs and the online library are kept.</p>
+      <button class="btn wide" id="giftPrep">🎁 Prepare as a gift</button>
       <button class="btn wide danger" id="wifiReset">Forget Wi-Fi &amp; restart setup</button>
     </section>
   </main>
 
   <nav>
-    <button data-tab="clocks" class="on"><span>🕒</span>Clocks</button>
-    <button data-tab="anims"><span>✨</span>Animations</button>
+    <button data-tab="home" class="on"><span>🏠</span>Home</button>
+    <button data-tab="clocks"><span>🕒</span>Clocks</button>
+    <button data-tab="anims"><span>✨</span>Anims</button>
     <button data-tab="gifs"><span>🎞️</span>GIFs</button>
     <button data-tab="status"><span>🟢</span>Status</button>
     <button data-tab="settings"><span>⚙️</span>Settings</button>

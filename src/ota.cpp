@@ -62,6 +62,7 @@ OtaInfo otaInfo() {
 }
 
 static bool check() {
+  if (!netTryLock(8000)) { setStatus("Busy downloading GIFs - will check again soon"); lastCheck = millis() - CHECK_EVERY_MS + 300000; return false; }
   setStatus("Checking...");
   canvasEnd();  // TLS needs the RAM the frame buffer uses; the screen keeps its last image
   WiFiClientSecure cli;
@@ -89,6 +90,7 @@ static bool check() {
     }
     http.end();
   } else setStatus("Check failed (bad repo address)");
+  netUnlock();
   gModeDirty = true;  // redraw the screen
   return ok;
 }
@@ -105,6 +107,7 @@ static void progress(int pct) {
 }
 
 static void install() {
+  if (!netTryLock(20000)) { setStatus("Busy downloading GIFs - try again in a minute"); return; }
   stateLock(); busy = true; String v = latest; stateUnlock();
   setStatus("Installing " + v + "...");
   gifStop();
@@ -150,6 +153,7 @@ static void install() {
   }
 
   if (err.length()) {
+    netUnlock();
     stateLock(); busy = false; stateUnlock();
     setStatus("Update failed: " + err);
     drawMessage("Update failed", err.c_str(), "Still on the old version");

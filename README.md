@@ -2,8 +2,9 @@
 
 Firmware and phone web app for an **ESP32-C3 Super Mini** with a **GC9A01 1.28" round display (240×240)**.
 
-- **4 clock faces**: The Green (golf: hole, flagstick hour hand, golf-ball minutes), Tee Time (golf, digital), Centre Ice (ice hockey, analogue), Scoreboard (ice hockey, digital)
-- **3 animations**: Putt, Puck, Goal light
+- **10 clock faces**: The Green, Tee Time, Golf Ball (club hands), Leaderboard · Centre Ice (stick hands), Scoreboard, Faceoff (puck hands), Goal Net · Minimal (comet seconds), Morph (hour on the edge, melting minute digits)
+- **3 animations**: Puck, Drive (tee shot), Fresh Ice (resurfacing the rink)
+- **Home tab** in the app: one tap to switch between your clock, animation, GIFs and status
 - **GIFs**: upload from the phone or search GIPHY. The phone resizes each GIF for the round screen before sending it.
 - **Work status**: Available, Busy, Do not disturb or Away, with an optional message
 - **Updates over Wi-Fi** from GitHub Releases, so a display given as a gift keeps getting new versions
@@ -39,7 +40,9 @@ The phone web app (`web/`) is built into the firmware, so there's no separate fi
 
 ## 3. Wi-Fi
 
-**First start:** the screen says *Wi-Fi setup*. On your phone, join **RoundDisplay-Setup**, pick the home Wi-Fi (2.4 GHz only) and enter its password. The display then shows its address. Open **http://rounddisplay.local**, or the IP address on screen if `.local` doesn't work on your phone.
+**First start:** the screen shows *Wi-Fi setup* and a QR code. Scan it with the phone camera (or join **RoundDisplay-Setup** in Wi-Fi settings); the setup page opens by itself (otherwise go to `192.168.4.1`). Pick the home Wi-Fi (2.4 GHz only) and enter the password. The display tests the password before saving it, so a typo just asks you to try again. Once connected it restarts and shows **another QR code: scan it to open the app**.
+
+**Finding the app later:** press the **BOOT** button briefly and the display shows the QR code and address for 15 seconds. `http://rounddisplay.local` also works on most phones.
 
 **Offline:** if the home Wi-Fi isn't available at start-up, or drops out for 2 minutes, the display keeps running and turns on its own hotspot:
 
@@ -49,6 +52,8 @@ The phone web app (`web/`) is built into the firmware, so there's no separate fi
 Everything works offline except GIPHY search and updates. With no internet time, the clock takes the time from the phone when you open the app. It then keeps time until it's unplugged. The display tries the home Wi-Fi again every 5 minutes, and switches back automatically when it finds it.
 
 **Change network:** Settings → *Forget Wi-Fi*, or hold **BOOT** for 5 seconds while the display is running.
+
+Offline, the display's screen also shows a QR code that joins its own hotspot directly.
 
 ## 4. GIPHY search (optional)
 
@@ -85,14 +90,37 @@ GitHub Actions builds the firmware (about 3 minutes) and publishes a release con
 
 **Version numbers:** always tag higher than the last release (`v0.3.0`, `v0.3.1`, `v1.0.0`…). Displays only install a version newer than the one they're running.
 
-## 6. Good to know
+## 6. Online GIF library (Cloudflare, free)
+
+Without this, GIFs are stored on the display itself (about 1 MB). With it, each display gets its own **private online library**, so GIF storage is effectively unlimited. The display keeps as many as fit and swaps one each time a library GIF finishes playing. Offline, it plays whatever it has saved. Anyone using the phone app on the display's Wi-Fi can add or delete GIFs.
+
+### One-time setup (about 10 minutes, no card needed)
+1. Sign in at https://dash.cloudflare.com (a free account is fine).
+2. **Storage & Databases → KV → Create** a namespace called `rounddisplay-gifs`.
+3. **Compute (Workers) → Workers & Pages → Create → Start with Hello World**. Name it `rounddisplay-library` and **Deploy**.
+4. Click **Edit code**, replace everything with the contents of `worker/src/index.js`, then **Deploy**.
+5. In the Worker's **Settings → Bindings → Add → KV namespace**: set the variable name to `GIFS` and choose `rounddisplay-gifs`. Save, and deploy again if asked.
+6. Copy the Worker's address, e.g. `https://rounddisplay-library.danvebb.workers.dev`.
+7. Put it in the display:
+   - Either in the phone app: **Settings → Online GIF library → Save**.
+   - Or for gifts, build it in: set `-D LIBRARY_URL=\"https://…workers.dev\"` in `platformio.ini`, so new displays are set up out of the box.
+
+Every display creates its own library id and key on first start, so each owner's GIFs stay separate.
+
+**Optional lock-down:** anyone who discovered your Worker's address could create libraries on it. To stop that, add a variable to the Worker (**Settings → Variables and Secrets → Add**, type *Secret*, name `CREATE_TOKEN`, any long random text), and put the same text in `platformio.ini` as `-D LIBRARY_TOKEN=\"...\"`. Existing libraries keep working; new ones need a display built with the token.
+
+**Free-tier limits:** 100,000 requests a day, 1 GB of storage, and 1,000 uploads a day across all displays. That's far more than a handful of displays need. Each library is capped at 100 GIFs / 30 MB.
+
+**Testing the Worker on your computer:** `cd worker && node test.mjs`
+
+## 7. Good to know
 
 - **Storage:** about 1 MB is kept for GIFs (the rest of the 4 MB chip holds two copies of the firmware for safe updates). GIFs are capped at 400 KB each, so expect roughly 3–8.
 - **Firmware size:** each app slot is 1.44 MB. If a build ever fails with "too big", tell me: there are easy savings, such as dropping unused fonts.
 - **GIF speed:** about 10–15 fps. Setting `SPI_FREQUENCY=80000000` makes them faster if your screen copes.
 - **Brightness:** this display module has no backlight pin, so brightness is fixed.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -102,14 +130,14 @@ GitHub Actions builds the firmware (about 3 minutes) and publishes a release con
 | "No releases published yet" | Push a version tag (section 5) |
 | Serial logs | PlatformIO **Monitor**, 115200 baud |
 
-## 8. Local API
+## 9. Local API
 
 All POSTs are form-encoded and all responses are JSON.
 
 | Method | Path | Fields |
 |---|---|---|
 | GET | `/api/state` | |
-| POST | `/api/mode` | `mode=clock\|anim\|gif`, `id=` |
+| POST | `/api/mode` | `mode=clock\|anim\|gif`, `id=` (or `keep=1` to reuse the last choice) |
 | POST | `/api/status` | `s=available\|busy\|dnd\|away\|clear`, `msg=` |
 | POST | `/api/settings` | `tz`, `h24`, `rotation`, `shuffleSec`, `giphyKey`, `rating`, `autoUpdate` |
 | POST | `/api/time` | `t=` (Unix seconds; only used when offline) |
@@ -117,9 +145,10 @@ All POSTs are form-encoded and all responses are JSON.
 | POST | `/api/gifs?name=x&play=1` | multipart `file` (a 240×240 GIF) |
 | POST | `/api/gif-delete` | `name=` |
 | POST | `/api/update-check`, `/api/update-install` | |
+| POST | `/api/library-refresh` | re-read the online library now |
 | POST | `/api/wifi/reset` | |
 
-## 9. Project layout
+## 10. Project layout
 
 ```
 platformio.ini            board, pins, libraries, OTA_REPO
@@ -129,8 +158,11 @@ tools/build_prep.py       packs web/ into the firmware, sets the version from th
 .github/workflows/        builds + publishes releases when you push a tag
 src/main.cpp              start-up, mode switching, main loop
 src/ota.cpp               update check, download, install, rollback safety
-src/wifi_setup.cpp        setup hotspot, home Wi-Fi, offline hotspot
-src/faces.cpp             golf + hockey clock faces
+src/library.cpp           online GIF library: background sync + rotating cache
+worker/                   Cloudflare Worker for the online library (+ test.mjs)
+src/wifi_setup.cpp        Wi-Fi setup page (captive portal), home Wi-Fi, offline hotspot
+src/rdqr.c / rdqr.h       QR codes on screen (Nayuki QR generator, MIT licence)
+src/faces.cpp, faces2.cpp golf + hockey clock faces
 src/anims.cpp             animations
 src/status.cpp            work status screen
 src/gif_player.cpp        GIF playback

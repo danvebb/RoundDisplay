@@ -12,7 +12,7 @@ static void wrap2(const String &msg, String &l1, String &l2, size_t maxChars) {
   if (l2.length() > maxChars) l2 = l2.substring(0, maxChars - 3) + "...";
 }
 
-void drawStatus(const String &st, const String &msg, const ClockTime &ct, bool h24) {
+void drawStatus(const String &st, const String &msg, const String &until, const ClockTime &ct, bool h24) {
   uint16_t col;
   const char *label;
   if (st == "busy") { col = rgb(220, 45, 45); label = "Busy"; }
@@ -54,6 +54,8 @@ void drawStatus(const String &st, const String &msg, const ClockTime &ct, bool h
 
   if (ct.valid) {
     spr.setTextColor(rgb(120, 130, 145));
-    spr.drawString(hhmm(ct, h24), CX, 208, 2);
+    String t = hhmm(ct, h24);
+    if (until.length()) t += "  -  " + until;
+    spr.drawString(t, CX, 208, 2);
   }
 }

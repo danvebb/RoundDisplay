@@ -11,6 +11,9 @@ volatile bool gSaveDirty = false;
 volatile bool gTzDirty = true;
 volatile bool gRotDirty = true;
 volatile bool gWifiResetReq = false;
+volatile bool gTourReq = false;
+volatile bool gCycleDirty = true;
+volatile bool gSchedDirty = true;
 String gPendingDelete;
 
 static SemaphoreHandle_t lock;
@@ -27,7 +30,7 @@ void stateLoad() {
   g.prevMode   = (Mode)prefs.getUChar("prev", g.prevMode);
   g.face       = prefs.getString("face", g.face);
   g.anim       = prefs.getString("anim", g.anim);
-  if (g.anim != "puck") g.anim = "puck";
+  if (g.anim != "puck" && g.anim != "drive" && g.anim != "icefresh") g.anim = "puck";
   g.gif        = prefs.getString("gif", g.gif);
   g.shuffleSec = prefs.getUShort("shuf", g.shuffleSec);
   g.status     = prefs.getString("st", g.status);
@@ -38,10 +41,30 @@ void stateLoad() {
   g.giphyKey   = prefs.getString("giphy", g.giphyKey);
   g.rating     = prefs.getString("rating", g.rating);
   g.autoUpdate = prefs.getBool("autoupd", g.autoUpdate);
+  g.toured     = prefs.getBool("toured", false);
+  g.cycle      = prefs.getBool("cyc", g.cycle);
+  g.cycleSeq   = prefs.getString("cycseq", g.cycleSeq);
+  g.sched      = prefs.getString("sched", g.sched);
+  g.schedOwned = prefs.getBool("schedown", false);
+  String lu    = prefs.getString("liburl", "");
+  if (lu.length()) g.libUrl = lu;   // set in the app; otherwise the built-in LIBRARY_URL
+  g.libId      = prefs.getString("libid", "");
+  g.libKey     = prefs.getString("libkey", "");
   if (g.mode > MODE_STATUS) g.mode = MODE_CLOCK;
   if (g.prevMode > MODE_STATUS || g.prevMode == MODE_STATUS) g.prevMode = MODE_CLOCK;
+  bool fresh = g.libId.length() < 16 || g.libKey.length() < 16;
+  if (fresh) {  // first start: create this display's private library id + key
+    char b[33];
+    auto hex = [&](String &out) {
+      for (int i = 0; i < 4; i++) snprintf(b + i * 8, 9, "%08lx", (unsigned long)esp_random());
+      out = String(b);
+    };
+    hex(g.libId);
+    hex(g.libKey);
+  }
   stateUnlock();
   prefs.end();
+  if (fresh) stateSave();
 }
 
 void stateSave() {
@@ -61,6 +84,14 @@ void stateSave() {
   prefs.putString("giphy", g.giphyKey);
   prefs.putString("rating", g.rating);
   prefs.putBool("autoupd", g.autoUpdate);
+  prefs.putBool("toured", g.toured);
+  prefs.putBool("cyc", g.cycle);
+  prefs.putString("cycseq", g.cycleSeq);
+  prefs.putString("sched", g.sched);
+  prefs.putBool("schedown", g.schedOwned);
+  prefs.putString("liburl", g.libUrl);
+  prefs.putString("libid", g.libId);
+  prefs.putString("libkey", g.libKey);
   stateUnlock();
   prefs.end();
 }
@@ -90,7 +121,21 @@ String stateJson() {
   d["giphyKey"] = g.giphyKey;
   d["rating"] = g.rating;
   d["autoUpdate"] = g.autoUpdate;
+  d["cycle"] = g.cycle;
+  d["cycleSeq"] = g.cycleSeq;
+  d["sched"] = serialized(g.sched);
+  d["schedOwned"] = g.schedOwned;
+  JsonObject lib = d["library"].to<JsonObject>();
+  lib["url"] = g.libUrl;
+  lib["id"] = g.libId;
+  lib["key"] = g.libKey;   // only served on the local network, to the phone app
+  lib["token"] = LIBRARY_TOKEN;
   stateUnlock();
+  LibInfo li = libInfo();
+  lib["configured"] = li.configured;
+  lib["status"] = li.status;
+  lib["count"] = li.count;
+  lib["cached"] = li.cached;
   d["fsTotal"] = LittleFS.totalBytes();
   d["fsUsed"] = LittleFS.usedBytes();
   d["maxGif"] = MAX_GIF_BYTES;
@@ -101,6 +146,9 @@ String stateJson() {
   d["rssi"] = WiFi.RSSI();
   d["heap"] = ESP.getFreeHeap();
   d["version"] = FW_VERSION;
+  d["cycleStep"] = cycleStep();     // read without the lock: plain ints, display only
+  d["cycleLeft"] = cycleLeftSec();
+  d["schedActive"] = schedActive();
   OtaInfo o = otaInfo();
   JsonObject u = d["update"].to<JsonObject>();
   u["configured"] = o.configured;

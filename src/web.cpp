@@ -109,12 +109,19 @@ void webBegin() {
   server.on("/api/mode", HTTP_POST, [](AsyncWebServerRequest *r) {
     String m = arg(r, "mode"), id = arg(r, "id");
     stateLock();
+    if (arg(r, "keep") == "1")  // home page: switch to the last face / animation / GIF choice
+      id = (m == "clock") ? g.face : (m == "anim") ? g.anim : g.gif;
     Mode nm;
-    if (m == "clock" && oneOf(id, {"golf_green", "golf_tee", "hockey_rink", "hockey_board"})) { nm = MODE_CLOCK; g.face = id; }
-    else if (m == "anim" && oneOf(id, {"puck"})) { nm = MODE_ANIM; g.anim = id; }
-    else if (m == "gif") { nm = MODE_GIF; g.gif = id.length() ? safeGifName(id) : String(); }
+    if (m == "clock" && isFaceId(id)) { nm = MODE_CLOCK; g.face = id; }
+    else if (m == "anim" && isAnimId(id)) { nm = MODE_ANIM; g.anim = id; }
+    else if (m == "gif") {
+      nm = MODE_GIF;
+      if (id.startsWith("c/")) g.gif = "c/" + safeGifName(id.substring(2));  // online-library GIF
+      else g.gif = id.length() ? safeGifName(id) : String();
+    }
     else { stateUnlock(); fail(r, 400, "Unknown mode"); return; }
     g.mode = nm;  // picking content also clears any work status from the screen
+    g.cycle = false;  // ...and stops the cycle: show what was picked
     gModeDirty = true; gSaveDirty = true;
     stateUnlock();
     ok(r);
@@ -134,7 +141,38 @@ void webBegin() {
       g.status = s;
       g.statusMsg = msg;
     } else { stateUnlock(); fail(r, 400, "Unknown status"); return; }
+    g.schedOwned = false;  // set by hand: the schedule won't undo it
     gModeDirty = true; gSaveDirty = true;
+    stateUnlock();
+    ok(r);
+  });
+
+  // Cycle playlist: on=1|0  seq="g15,c15:morph,g15,a5"
+  server.on("/api/cycle", HTTP_POST, [](AsyncWebServerRequest *r) {
+    String seq;
+    if (r->hasParam("seq", true)) {
+      seq = cycleClean(arg(r, "seq"));
+      if (!seq.length()) { fail(r, 400, "Check the cycle steps (1-240 minutes, up to 8 steps)"); return; }
+    }
+    stateLock();
+    if (seq.length()) g.cycleSeq = seq;
+    if (r->hasParam("on", true)) {
+      g.cycle = arg(r, "on") == "1";
+      if (g.cycle && g.mode == MODE_STATUS && g.status == "available") g.mode = g.prevMode;
+    }
+    gCycleDirty = true; gModeDirty = true; gSaveDirty = true;
+    stateUnlock();
+    ok(r);
+  });
+
+  // Status schedule: json=[{...}] (see schedule.cpp)
+  server.on("/api/schedule", HTTP_POST, [](AsyncWebServerRequest *r) {
+    String err, json = schedClean(arg(r, "json"), err);
+    if (!json.length()) { fail(r, 400, err); return; }
+    if (json.length() > 1800) { fail(r, 400, "Schedule too long"); return; }
+    stateLock();
+    g.sched = json;
+    gSchedDirty = true; gSaveDirty = true;
     stateUnlock();
     ok(r);
   });
@@ -150,6 +188,11 @@ void webBegin() {
     if (r->hasParam("shuffleSec", true)) g.shuffleSec = constrain(arg(r, "shuffleSec").toInt(), 5, 600);
     if (r->hasParam("giphyKey", true)) g.giphyKey = arg(r, "giphyKey").substring(0, 64);
     if (r->hasParam("autoUpdate", true)) g.autoUpdate = arg(r, "autoUpdate") == "1";
+    if (r->hasParam("libUrl", true)) {
+      String u = arg(r, "libUrl");
+      u.trim();
+      if (u.length() == 0 || (u.startsWith("https://") && u.length() < 120)) { g.libUrl = u; libRefresh(); }
+    }
     if (r->hasParam("rating", true)) {
       String rt = arg(r, "rating");
       if (oneOf(rt, {"g", "pg", "pg-13", "r"})) g.rating = rt;
@@ -177,11 +220,27 @@ void webBegin() {
         f.close();
       }
     }
+    JsonArray c = d["cached"].to<JsonArray>();
+    File cdir = LittleFS.open(CACHE_DIR);
+    if (cdir && cdir.isDirectory()) {
+      for (File f = cdir.openNextFile(); f; f = cdir.openNextFile()) {
+        String n = f.name();
+        int slash = n.lastIndexOf('/');
+        if (slash >= 0) n = n.substring(slash + 1);
+        if (n.endsWith(".gif")) c.add(n);
+        f.close();
+      }
+    }
     d["fsTotal"] = LittleFS.totalBytes();
     d["fsUsed"] = LittleFS.usedBytes();
     String s;
     serializeJson(d, s);
     r->send(200, "application/json", s);
+  });
+
+  server.on("/api/library-refresh", HTTP_POST, [](AsyncWebServerRequest *r) {
+    libRefresh();
+    ok(r);
   });
 
   server.on("/api/gifs", HTTP_POST, onUploadDone, onUpload);
@@ -210,12 +269,30 @@ void webBegin() {
     ok(r);
   });
 
+  server.on("/api/tour", HTTP_POST, [](AsyncWebServerRequest *r) {
+    gTourReq = true;
+    ok(r);
+  });
+
+  // Before wrapping it up: forget this Wi-Fi and show setup + tour to the next owner.
+  // Clocks, settings, GIFs and the online library are kept.
+  server.on("/api/gift-prep", HTTP_POST, [](AsyncWebServerRequest *r) {
+    stateLock();
+    g.toured = false;
+    if (g.mode == MODE_STATUS) g.mode = g.prevMode;
+    g.statusMsg = "";
+    stateUnlock();
+    gWifiResetReq = true;
+    ok(r);
+  });
+
   server.on("/api/wifi/reset", HTTP_POST, [](AsyncWebServerRequest *r) {
     gWifiResetReq = true;
     ok(r);
   });
 
   server.serveStatic("/g/", LittleFS, GIF_DIR "/").setCacheControl("max-age=86400");
+  server.serveStatic("/c/", LittleFS, CACHE_DIR "/").setCacheControl("max-age=86400");
   // The phone app, built into the firmware (see tools/build_prep.py)
   for (const WebAsset &a : WEB_ASSETS) {
     const WebAsset *ap = &a;
